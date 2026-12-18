@@ -1,5 +1,10 @@
 #include "FPSEnemy.h"
 #include "FPSCharacter.h"
+#include "FPSGameMode.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -15,6 +20,29 @@ AFPSEnemy::AFPSEnemy() {
   // Capsule bawaan mengabaikan channel Visibility, jadi tembakan hitscan tembus. Buat jadi Block.
   GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
   GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+  // Wujud musuh dari bentuk dasar engine (tanpa aset eksternal): badan silinder + kepala bola
+  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cyl(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  static ConstructorHelpers::FObjectFinder<UStaticMesh> Sph(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+  Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
+  Body->SetupAttachment(GetCapsuleComponent());
+  Body->SetRelativeLocation(FVector(0.f, 0.f, -2.f));
+  Body->SetRelativeScale3D(FVector(0.7f, 0.7f, 1.7f));
+  Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  if (Cyl.Succeeded()) Body->SetStaticMesh(Cyl.Object);
+  Head = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Head"));
+  Head->SetupAttachment(GetCapsuleComponent());
+  Head->SetRelativeLocation(FVector(0.f, 0.f, 98.f));
+  Head->SetRelativeScale3D(FVector(0.42f));
+  Head->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  if (Sph.Succeeded()) Head->SetStaticMesh(Sph.Object);
+}
+void AFPSEnemy::BeginPlay() {
+  Super::BeginPlay();
+  if (Body && Body->GetStaticMesh())
+    if (UMaterialInstanceDynamic* M = Body->CreateAndSetMaterialInstanceDynamic(0)) M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.75f, 0.08f, 0.08f));
+  if (Head && Head->GetStaticMesh())
+    if (UMaterialInstanceDynamic* M = Head->CreateAndSetMaterialInstanceDynamic(0)) M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.9f, 0.75f, 0.6f));
 }
 void AFPSEnemy::Tick(float Dt) {
   Super::Tick(Dt);
@@ -42,5 +70,6 @@ void AFPSEnemy::Die() {
   GetCharacterMovement()->DisableMovement();
   GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); // mayat tidak menghalangi
   DetachFromControllerPendingDestroy();
+  if (AFPSGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AFPSGameMode>() : nullptr) GM->AddKill();
   SetLifeSpan(3.f);
 }

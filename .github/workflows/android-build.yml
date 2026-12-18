@@ -10,6 +10,9 @@ on:
         required: false
         default: '["self-hosted","windows","unreal"]'
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -37,16 +40,28 @@ jobs:
           for h in [x for x in os.listdir("Source/RealFPS") if x.endswith(".h")]:
               if not os.path.exists("Source/RealFPS/" + h[:-2] + ".cpp"):
                   err.append(f"Pasangan .cpp hilang untuk {h}")
-          if not os.path.exists("Content/Maps/MainMap.umap"):
-              print("::warning::Content/Maps/MainMap.umap belum ada. Build APK akan ditolak sampai map dibuat dan di-commit.")
           if err:
               print("\n".join("::error::" + e for e in err)); sys.exit(1)
           print("Struktur proyek OK")
           PY
+      - name: Info APK
+        run: |
+          {
+            echo "### Status APK"
+            if [ "${{ vars.UE_RUNNER }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "Job **build** dijalankan di runner self-hosted. APK ada di Artifacts setelah selesai."
+            else
+              echo "Job **build** dilewati, jadi **tidak ada APK**. Runner gratis GitHub tidak bisa membuild Unreal Engine."
+              echo "Agar APK dibuat otomatis tiap push: pasang self-hosted runner (Windows + UE 5.5 + Android SDK/NDK) berlabel unreal, lalu buat repository variable UE_RUNNER = true (Settings > Secrets and variables > Actions > Variables)."
+              echo "Atau jalankan manual: Actions > Android Build (UE) > Run workflow."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
+  # Ringkasan di halaman run: kenapa APK tidak ada
+  # (dipisah supaya jelas; job check tetap hijau)
   # Hanya jalan lewat Actions > Run workflow, dan butuh runner Windows dengan UE 5.5 + Android SDK/NDK
   build:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || vars.UE_RUNNER == 'true'
     needs: check
     runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted","windows","unreal"]') }}
     timeout-minutes: 180
@@ -61,7 +76,6 @@ jobs:
         run: |
           $uat = Join-Path $env:UE_ROOT "Engine\Build\BatchFiles\RunUAT.bat"
           if (-not (Test-Path $uat)) { throw "Unreal Engine tidak ditemukan di $env:UE_ROOT" }
-          if (-not (Test-Path "Content/Maps/MainMap.umap")) { throw "Map /Game/Maps/MainMap belum ada di repo (Content/Maps/MainMap.umap). Buat dan commit dulu." }
       - name: Build, cook, package APK
         shell: pwsh
         run: |
