@@ -4,25 +4,42 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: android-build
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: [self-hosted, windows, unreal]
     timeout-minutes: 180
     env:
-      UE_ROOT: C:\\UE_5.5
+      UE_ROOT: C:\UE_5.5
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
+      - name: Cek prasyarat
+        shell: pwsh
+        run: |
+          $uat = Join-Path $env:UE_ROOT "Engine\Build\BatchFiles\RunUAT.bat"
+          if (-not (Test-Path $uat)) { throw "Unreal Engine tidak ditemukan di $env:UE_ROOT" }
+          if (-not (Test-Path "Content/Maps/MainMap.umap")) { throw "Map /Game/Maps/MainMap belum ada di repo (Content/Maps/MainMap.umap). Buat dan commit dulu." }
       - name: Build, cook, package APK
         shell: pwsh
         run: |
-          & "$env:UE_ROOT\\Engine\\Build\\BatchFiles\\RunUAT.bat" BuildCookRun `
-            -project="$env:GITHUB_WORKSPACE\\RealFPS.uproject" `
-            -platform=Android -cookflavor=ASTC -clientconfig=Shipping `
-            -build -cook -stage -pak -package -compressed -archive `
-            -archivedirectory="$env:GITHUB_WORKSPACE\\Out" -utf8output -nop4
+          $uat  = Join-Path $env:UE_ROOT "Engine\Build\BatchFiles\RunUAT.bat"
+          $proj = Join-Path $env:GITHUB_WORKSPACE "RealFPS.uproject"
+          $out  = Join-Path $env:GITHUB_WORKSPACE "Out"
+          & $uat BuildCookRun "-project=$proj" -platform=Android -cookflavor=ASTC -clientconfig=Shipping -build -cook -stage -pak -iostore -package -compressed -archive "-archivedirectory=$out" -utf8output -nop4 -unattended
+          if ($LASTEXITCODE -ne 0) { throw "UAT gagal dengan kode $LASTEXITCODE" }
       - uses: actions/upload-artifact@v4
         with:
           name: RealFPS-Android
           path: Out/**
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: RealFPS-logs
+          path: Saved/Logs/**
+          if-no-files-found: ignore
