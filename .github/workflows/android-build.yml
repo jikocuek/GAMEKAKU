@@ -1,16 +1,54 @@
-name: Android Build (self-hosted UE)
+name: Android Build (UE)
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      runner_labels:
+        description: 'Label runner self-hosted (array JSON)'
+        required: false
+        default: '["self-hosted","windows","unreal"]'
 
 concurrency:
-  group: android-build
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Jalan di runner gratis GitHub, selesai dalam hitungan detik: memastikan struktur proyek benar
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validasi proyek
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          err = []
+          try:
+              u = json.load(open("RealFPS.uproject"))
+              assert u.get("Modules"), "Modules kosong"
+          except Exception as e:
+              err.append(f"RealFPS.uproject tidak valid: {e}")
+          for f in ["Source/RealFPS.Target.cs", "Source/RealFPSEditor.Target.cs",
+                    "Source/RealFPS/RealFPS.Build.cs", "Source/RealFPS/RealFPS.cpp",
+                    "Config/DefaultEngine.ini", "Config/DefaultGame.ini"]:
+              if not os.path.exists(f): err.append(f"File hilang: {f}")
+          for h in [x for x in os.listdir("Source/RealFPS") if x.endswith(".h")]:
+              if not os.path.exists("Source/RealFPS/" + h[:-2] + ".cpp"):
+                  err.append(f"Pasangan .cpp hilang untuk {h}")
+          if not os.path.exists("Content/Maps/MainMap.umap"):
+              print("::warning::Content/Maps/MainMap.umap belum ada. Build APK akan ditolak sampai map dibuat dan di-commit.")
+          if err:
+              print("\n".join("::error::" + e for e in err)); sys.exit(1)
+          print("Struktur proyek OK")
+          PY
+
+  # Hanya jalan lewat Actions > Run workflow, dan butuh runner Windows dengan UE 5.5 + Android SDK/NDK
   build:
-    runs-on: [self-hosted, windows, unreal]
+    if: github.event_name == 'workflow_dispatch'
+    needs: check
+    runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted","windows","unreal"]') }}
     timeout-minutes: 180
     env:
       UE_ROOT: C:\UE_5.5

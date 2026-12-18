@@ -38,3 +38,7 @@ Perbaikan bug:
 - Workflow: path Windows diperbaiki (sebelumnya `\\` ganda), cek prasyarat (UE dan map), log diunggah saat gagal.
 
 Syarat agar build tidak gagal/crash saat dibuka: map `/Game/Maps/MainMap` HARUS ada dan di-commit (`Content/Maps/MainMap.umap`).
+
+## Build APK: pilih salah satu
+- **Lokal (paling mudah):** buka proyek di UE 5.5, Platforms > Android > Package Project.
+- **GitHub Actions:** push ke `main` hanya menjalankan job `check` (cepat, runner gratis). Untuk build APK, daftarkan PC Windows (UE 5.5 + Android SDK/NDK) sebagai self-hosted runner berlabel `unreal`, lalu Actions > "Android Build (UE)" > Run workflow. Tanpa runner itu job `build` akan antre terus.
